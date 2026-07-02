@@ -10,7 +10,7 @@ only for the esoteric parts.
 | --- | --- | --- | --- |
 | M4 socket-head cap screws | M4 x 16, 20, 25 mm assortment | all hinge pivots | A fully threaded screw is fine for coupons. For a final mount, prefer a 4 mm shoulder screw or smooth pin. |
 | M4 nuts | regular + nyloc assortment | all hinge pivots | Nyloc helps keep pivot preload from drifting. |
-| M4 washers | flat washers, preferably stainless | all hinge pivots, face cam | Use washers between printed moving/fixed faces so PETG is not the thrust bearing. |
+| M4 washers | flat washers, preferably stainless | all hinge pivots, face detent | Use washers between printed moving/fixed faces so PETG is not the thrust bearing. |
 | M3 socket-head cap screws | M3 x 8, 10, 12, 16 mm assortment | stop posts, pawl experiments | Useful everywhere in printed-mechanism work. |
 | M3 nuts | regular + nyloc assortment | stop posts, general assembly | Also useful if a printed hole strips during experiments. |
 | M3 washers | flat washers | stop posts, springs, odd clamping | Small washers prevent screw heads chewing PETG. |
@@ -18,7 +18,7 @@ only for the esoteric parts.
 | M3 heat-set inserts | short brass inserts, about 4-5 mm long, 4.5-5 mm OD | ball-detent preload | CAD pocket default is 4.6 mm dia x 5.0 mm deep. Tune `Hardware.m3_insert_d` for your insert brand. |
 | Steel balls | 4 mm chrome or stainless balls | ball detent | Current CAD assumes 4 mm balls. Buy 20-100; they disappear easily. |
 | Compression springs | small spring assortment, OD <= 3.2 mm first | ball detent and pawl | For the current ball tower, target about 3 mm OD and 8-14 mm free length. |
-| Wave washer or Belleville washer | M4-compatible small assortment | face-cam coupon | Used to preload face cam without just cranking pivot friction. |
+| Wave washer or Belleville washer | M4-compatible small assortment | face-detent coupon | Used to preload the face detent without just cranking pivot friction. |
 | Light grease or dry PTFE lube | small tube | all moving tests | PETG/steel contact will feel and wear better with a little lubrication. |
 
 ## Nice-to-Have for the Next Iteration
@@ -89,6 +89,8 @@ better when a dimension actually matters.
 - M4 pivot stack as above.
 - 4 mm steel ball, small compression spring, M3 heat-set insert, M3 set screw.
 - Start with light preload; increase only until the lever indexes repeatably.
+- The follower is offset from the lever path, so the down-position lever should
+  no longer run through the spring tower.
 
 ### Locking Pawl
 
@@ -98,11 +100,18 @@ better when a dimension actually matters.
 - M4 pivot stack as above.
 - Small compression spring behind the slider. M3 screws/nuts may be useful as
   improvised spring anchors while the pawl geometry is still changing.
+- The fixed guide is an open-top U-channel so it can print flat without a roof
+  bridge; drop the slider in from above during assembly.
+- The outer end of the U-channel is closed: the spring sits behind the rectangular
+  pawl slider and pushes against that printed end wall.
 
-### Face Cam
+### Face Detent
 
 - `face_cam_fixed_low.stl` or `face_cam_fixed_high.stl`
 - `face_cam_lever.stl`
 - M4 pivot stack, flat washers, and a wave/Belleville washer.
-- Do not overtighten the pivot to fake retention; the goal is cam preload, not
-  plastic-on-plastic friction.
+- The fixed plate has four conical dimples: two for the down position and two for
+  the up position. The moving lever has two underside nubs that seat in those
+  dimples under axial spring preload.
+- Do not overtighten the pivot to fake retention; the goal is dimple/nub preload,
+  not plastic-on-plastic friction.

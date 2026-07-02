@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import math
 import struct
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from mpl_toolkits.mplot3d.art3d import Poly3DCollection  # noqa: E402
 
 from .build import OUT
 from .coupons import PARTS
+from .mesh import export_part
 
 Point3 = tuple[float, float, float]
 Triangle = tuple[Point3, Point3, Point3]
@@ -103,7 +105,9 @@ def _stl_vertices(path: Path) -> tuple[list[float], list[float]]:
     return xs, ys
 
 
-def _triangle_colors(mesh: StlMesh, base_color: str) -> list[tuple[float, float, float, float]]:
+def _triangle_colors(
+    mesh: StlMesh, base_color: str, alpha: float = 1.0
+) -> list[tuple[float, float, float, float]]:
     """Simple normal-based shading so flat parts read as solids."""
 
     base = to_rgb(base_color)
@@ -114,7 +118,7 @@ def _triangle_colors(mesh: StlMesh, base_color: str) -> list[tuple[float, float,
         brightness = 0.45 + 0.55 * max(
             0.0, normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]
         )
-        colors.append((base[0] * brightness, base[1] * brightness, base[2] * brightness, 1.0))
+        colors.append((base[0] * brightness, base[1] * brightness, base[2] * brightness, alpha))
     return colors
 
 
@@ -150,6 +154,38 @@ def _draw_mesh(
     ax.view_init(elev=view[0], azim=view[1])
     ax.set_proj_type("ortho")
     ax.set_title(title, fontsize=8, pad=0)
+    ax.set_axis_off()
+
+
+def _combined_bounds(meshes: list[tuple[StlMesh, str, float]]) -> tuple[Point3, Point3]:
+    min_x = min(mesh.bounds[0][0] for mesh, _, _ in meshes)
+    min_y = min(mesh.bounds[0][1] for mesh, _, _ in meshes)
+    min_z = min(mesh.bounds[0][2] for mesh, _, _ in meshes)
+    max_x = max(mesh.bounds[1][0] for mesh, _, _ in meshes)
+    max_y = max(mesh.bounds[1][1] for mesh, _, _ in meshes)
+    max_z = max(mesh.bounds[1][2] for mesh, _, _ in meshes)
+    return (min_x, min_y, min_z), (max_x, max_y, max_z)
+
+
+def _draw_scene_meshes(
+    ax,
+    meshes: list[tuple[StlMesh, str, float]],
+    *,
+    title: str,
+    view: tuple[float, float],
+) -> None:
+    for mesh, color, alpha in meshes:
+        poly = Poly3DCollection(
+            mesh.triangles,
+            facecolors=_triangle_colors(mesh, color, alpha),
+            edgecolors=(0.08, 0.12, 0.16, 0.1),
+            linewidths=0.035,
+        )
+        ax.add_collection3d(poly)
+    _set_equal_limits(ax, _combined_bounds(meshes))
+    ax.view_init(elev=view[0], azim=view[1])
+    ax.set_proj_type("ortho")
+    ax.set_title(title, fontsize=9, pad=0)
     ax.set_axis_off()
 
 
@@ -204,12 +240,44 @@ def render_ortho_preview(stl_dir: Path = OUT, output: Path | None = None) -> Pat
     return out
 
 
-def render_preview(stl_dir: Path = OUT, output: Path | None = None) -> tuple[Path, Path]:
+def render_assembly_preview(stl_dir: Path = OUT, output: Path | None = None) -> Path:
+    """Render assembled OCP scene geometry, including hardware ghosts."""
+
+    from .scene import SCENES
+
+    out = output or (stl_dir / "coupon_assemblies.png")
+    scene_names = ["baseline", "ball_down", "ball_up", "pawl_down", "pawl_up", "face"]
+    fig = plt.figure(figsize=(14.0, 12.0))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        for i, scene_name in enumerate(scene_names, start=1):
+            scene_meshes: list[tuple[StlMesh, str, float]] = []
+            for part_index, (_name, part, color, alpha) in enumerate(SCENES[scene_name]()):
+                path = tmpdir / f"{scene_name}_{part_index}.stl"
+                export_part(part, path)
+                scene_meshes.append((_read_binary_stl(path), color, alpha))
+
+            ax = fig.add_subplot(3, 2, i, projection="3d")
+            _draw_scene_meshes(ax, scene_meshes, title=scene_name, view=(30, -52))
+
+    fig.savefig(out, dpi=160, bbox_inches="tight")
+    plt.close(fig)
+    print(f"assemblies -> {out}")
+    return out
+
+
+def render_preview(stl_dir: Path = OUT, output: Path | None = None) -> tuple[Path, Path, Path]:
     """Render the default preview image pair."""
 
     iso_out = output or (stl_dir / "coupon_preview.png")
     ortho_out = iso_out.with_name("coupon_orthos.png")
-    return render_iso_preview(stl_dir, iso_out), render_ortho_preview(stl_dir, ortho_out)
+    assembly_out = iso_out.with_name("coupon_assemblies.png")
+    return (
+        render_iso_preview(stl_dir, iso_out),
+        render_ortho_preview(stl_dir, ortho_out),
+        render_assembly_preview(stl_dir, assembly_out),
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -220,7 +288,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, help="isometric preview PNG path")
     parser.add_argument(
         "--only",
-        choices=["iso", "orthos", "all"],
+        choices=["iso", "orthos", "assemblies", "all"],
         default="all",
         help="which preview image(s) to render",
     )
@@ -230,6 +298,8 @@ def main(argv: list[str] | None = None) -> None:
         render_iso_preview(args.stl_dir, args.out)
     elif args.only == "orthos":
         render_ortho_preview(args.stl_dir, args.out)
+    elif args.only == "assemblies":
+        render_assembly_preview(args.stl_dir, args.out)
     else:
         render_preview(args.stl_dir, args.out)
 

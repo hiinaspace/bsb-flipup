@@ -20,7 +20,16 @@ from .coupons import (
     pivot_baseline_fixed,
     pivot_baseline_lever,
 )
-from .params import COUPON, HARDWARE
+from .hardware import ball_detent_hardware, face_detent_hardware, pawl_hardware, pivot_stack
+from .params import COUPON, PAWL
+
+
+def _polar(radius: float, angle_deg: float) -> tuple[float, float]:
+    from math import cos, radians, sin
+
+    a = radians(angle_deg)
+    return (radius * cos(a), radius * sin(a))
+
 
 ShowPart = tuple[str, Part, str, float]
 SceneFactory = Callable[[], list[ShowPart]]
@@ -35,7 +44,18 @@ def _assembled_lever(part: Part, angle: float = 0.0) -> Part:
 def _pivot_pin(height: float = 14.0) -> Part:
     """Simple hardware ghost for visual scale."""
 
-    return Pos(0, 0, height / 2 - 1.0) * Cylinder(HARDWARE.pivot_d / 2, height)
+    return Pos(0, 0, height / 2 - 1.0) * Cylinder(2.0, height)
+
+
+def _pawl_slider_placed() -> Part:
+    """Show the pawl slider dropped into the open fixed guide."""
+
+    inner_r = COUPON.disk_r + 1.0
+    return (
+        Pos(*_polar(inner_r, PAWL.follower_angle), COUPON.base_thickness + 0.35)
+        * Rot(0, 0, PAWL.follower_angle)
+        * locking_pawl_slider()
+    )
 
 
 def _row(parts: list[ShowPart], offset_y: float, label: str) -> list[ShowPart]:
@@ -52,21 +72,26 @@ def _assembly(
     label: str,
     angle: float = 0.0,
     include_slider: bool = False,
+    hardware: list[ShowPart] | None = None,
+    pivot: bool = True,
 ) -> list[ShowPart]:
     parts: list[ShowPart] = [
         ("fixed", fixed, "#1f77b4", 0.55),
         ("lever", _assembled_lever(lever, angle), "#ff7f0e", 0.55),
-        ("pivot", _pivot_pin(), "#777777", 0.9),
     ]
+    if pivot:
+        parts.append(("pivot_stack", pivot_stack(), "#737373", 0.85))
     if include_slider:
         parts.append(
             (
                 "slider",
-                Pos(COUPON.disk_r + 3.5, 0, COUPON.base_thickness + 0.7) * locking_pawl_slider(),
+                _pawl_slider_placed(),
                 "#2ca02c",
                 0.8,
             )
         )
+    if hardware:
+        parts.extend(hardware)
     return [(f"{label}_{name}", part, color, alpha) for name, part, color, alpha in parts]
 
 
@@ -75,35 +100,61 @@ def baseline_scene() -> list[ShowPart]:
 
 
 def ball_scene() -> list[ShowPart]:
-    down = _assembly(ball_detent_fixed(), ball_detent_lever_firm(), label="ball_down")
+    return _row(ball_down_scene(), 0.0, "down") + _row(ball_up_scene(), 105.0, "up")
+
+
+def ball_down_scene() -> list[ShowPart]:
+    hardware = [("ball_spring_set_screw", ball_detent_hardware(), "#c8a64a", 0.9)]
+    return _assembly(
+        ball_detent_fixed(), ball_detent_lever_firm(), label="ball_down", hardware=hardware
+    )
+
+
+def ball_up_scene() -> list[ShowPart]:
+    hardware = [("ball_spring_set_screw", ball_detent_hardware(), "#c8a64a", 0.9)]
     up = _assembly(
         ball_detent_fixed(),
         ball_detent_lever_firm(),
         label="ball_up",
         angle=COUPON.stop_angle,
+        hardware=hardware,
     )
-    return _row(down, 0.0, "down") + _row(up, 105.0, "up")
+    return up
 
 
 def pawl_scene() -> list[ShowPart]:
-    down = _assembly(
+    return _row(pawl_down_scene(), 0.0, "down") + _row(pawl_up_scene(), 105.0, "up")
+
+
+def pawl_down_scene() -> list[ShowPart]:
+    hardware = [("pawl_spring_stop", pawl_hardware(), "#c8a64a", 0.9)]
+    return _assembly(
         locking_pawl_fixed(),
         locking_pawl_lever(),
         label="pawl_down",
         include_slider=True,
+        hardware=hardware,
     )
+
+
+def pawl_up_scene() -> list[ShowPart]:
+    hardware = [("pawl_spring_stop", pawl_hardware(), "#c8a64a", 0.9)]
     up = _assembly(
         locking_pawl_fixed(),
         locking_pawl_lever(),
         label="pawl_up",
         angle=COUPON.stop_angle,
         include_slider=True,
+        hardware=hardware,
     )
-    return _row(down, 0.0, "down") + _row(up, 105.0, "up")
+    return up
 
 
 def face_scene() -> list[ShowPart]:
-    return _assembly(face_cam_fixed_high(), face_cam_lever(), label="face_cam")
+    hardware = [("face_preload_stack", face_detent_hardware(), "#737373", 0.85)]
+    return _assembly(
+        face_cam_fixed_high(), face_cam_lever(), label="face_cam", hardware=hardware, pivot=False
+    )
 
 
 def all_scene() -> list[ShowPart]:
@@ -120,7 +171,11 @@ SCENES: dict[str, SceneFactory] = {
     "all": all_scene,
     "baseline": baseline_scene,
     "ball": ball_scene,
+    "ball_down": ball_down_scene,
+    "ball_up": ball_up_scene,
     "pawl": pawl_scene,
+    "pawl_down": pawl_down_scene,
+    "pawl_up": pawl_up_scene,
     "face": face_scene,
 }
 

@@ -35,12 +35,16 @@ def test_coupon_has_measurable_lever_arm():
 
 def test_detent_variants_have_distinct_pocket_depths():
     assert 0.5 <= BALL_DETENT.soft_depth < BALL_DETENT.firm_depth <= HARDWARE.ball_d / 2
+    assert abs(BALL_DETENT.follower_angle) > 30.0
+    assert abs(BALL_DETENT.follower_angle - COUPON.stop_angle) > 30.0
     soft = PARTS["ball_detent_lever_soft"]()
     firm = PARTS["ball_detent_lever_firm"]()
     assert firm.volume < soft.volume
 
 
 def test_pawl_is_a_positive_lock_not_a_tiny_tooth():
+    assert abs(PAWL.follower_angle) > 30.0
+    assert PAWL.follower_angle == BALL_DETENT.follower_angle
     assert PAWL.pocket_depth >= 3.0
     assert PAWL.pocket_width >= HARDWARE.ball_d * 2
     assert PAWL.pawl_w + PAWL.slot_clearance < PAWL.slot_w
@@ -49,9 +53,27 @@ def test_pawl_is_a_positive_lock_not_a_tiny_tooth():
 def test_face_cam_rise_is_small_relative_to_diameter():
     assert 25.0 <= FACE_CAM.cam_r <= 40.0
     assert 0.5 <= FACE_CAM.low_rise < FACE_CAM.high_rise <= 1.5
+    assert len(FACE_CAM.follower_angles) == 2
     low = PARTS["face_cam_fixed_low"]()
     high = PARTS["face_cam_fixed_high"]()
-    assert high.volume > low.volume
+    assert high.volume < low.volume
+
+
+def test_fixed_and_moving_parts_do_not_start_intersecting():
+    from build123d import Pos, Rot
+
+    pairs = [
+        ("baseline", PARTS["pivot_baseline_fixed"](), PARTS["pivot_baseline_lever"]()),
+        ("ball", PARTS["ball_detent_fixed"](), PARTS["ball_detent_lever_firm"]()),
+        ("pawl", PARTS["locking_pawl_fixed"](), PARTS["locking_pawl_lever"]()),
+        ("face_high", PARTS["face_cam_fixed_high"](), PARTS["face_cam_lever"]()),
+        ("face_low", PARTS["face_cam_fixed_low"](), PARTS["face_cam_lever"]()),
+    ]
+    for name, fixed, lever in pairs:
+        for angle in (0.0, COUPON.stop_angle):
+            moved = Pos(0, 0, COUPON.base_thickness) * Rot(0, 0, angle) * lever
+            overlap = fixed & moved
+            assert overlap is None or overlap.volume < 0.01, (name, angle, overlap.volume)
 
 
 def test_binary_stl_preview_reader(tmp_path):

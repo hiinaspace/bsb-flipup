@@ -9,7 +9,7 @@ same load-bearing pivot:
 
 - a ball/spring/set-screw force-to-overcome detent;
 - a spring-loaded locking pawl with explicit release;
-- an axial face-cam washer-style hinge.
+- an axial face-detent washer-style hinge.
 
 The local `reference/*.stl` files are geometry references from an existing fixed
 halo mount. They are not regenerated here.
@@ -31,6 +31,7 @@ checks from those STLs:
 
 - `out/coupon_preview.png`: isometric overview of every exported part.
 - `out/coupon_orthos.png`: top/front/right views of every exported part.
+- `out/coupon_assemblies.png`: mechanism assemblies with hardware ghosts.
 
 Export one part:
 
@@ -43,8 +44,8 @@ For interactive inspection, start the OCP browser viewer and push a scene:
 ```sh
 uv sync --extra view
 uv run --extra view python -m ocp_vscode
-uv run --extra view python scene.py        # all coupon assemblies
-uv run --extra view python scene.py ball   # baseline|ball|pawl|face|all
+uv run --extra view bsb-flipup-scene       # all coupon assemblies
+uv run --extra view bsb-flipup-scene ball  # also: ball_down, ball_up, pawl_down, pawl_up
 ```
 
 Hardware and buying guidance lives in [`docs/hardware-bom.md`](docs/hardware-bom.md).
@@ -54,7 +55,7 @@ Hardware and buying guidance lives in [`docs/hardware-bom.md`](docs/hardware-bom
 - M4 pivot screw or shoulder bolt, washers, and nut.
 - 4 mm steel ball for the ball-detent coupon.
 - M3 set screw, small compression spring, and optional heat-set insert for preload.
-- Wave washer or Belleville washer for the face-cam coupon.
+- Wave washer or Belleville washer for the face-detent coupon.
 - PETG for first prints.
 
 The pivot carries structural load. Printed hard stops define the down/up travel.
@@ -70,7 +71,7 @@ torque. A simple table is enough:
 | ball detent soft | 100 mm | | | | | |
 | ball detent firm | 100 mm | | | | | |
 | locking pawl | 100 mm | | | | | |
-| face cam low | 100 mm | | | | | |
+| face detent low | 100 mm | | | | | |
 
 Useful pass criteria for the first print:
 

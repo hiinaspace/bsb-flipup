@@ -67,6 +67,7 @@ class Coupon:
 class BallDetent:
     """Radial force-to-overcome ball-detent geometry."""
 
+    follower_angle: float = -60.0
     soft_depth: float = 1.2
     firm_depth: float = 1.8
     pocket_width_d: float = 5.4
@@ -80,14 +81,17 @@ class BallDetent:
 class Pawl:
     """Sliding pawl and rectangular lock-pocket geometry."""
 
-    tower_len: float = 24.0
+    follower_angle: float = -60.0
+    tower_len: float = 30.0
     tower_width: float = 18.0
     slot_w: float = 8.0
     slot_h: float = 4.2
     slot_clearance: float = 0.35
+    spring_wall: float = 3.0
     pocket_depth: float = 3.2
     pocket_width: float = 10.0
-    pawl_len: float = 28.0
+    nose_depth: float = 4.5
+    pawl_len: float = 18.0
     pawl_w: float = 7.2
     pawl_h: float = 3.6
     release_tab_w: float = 14.0
@@ -96,12 +100,12 @@ class Pawl:
 
 @dataclass(frozen=True)
 class FaceCam:
-    """Axial face-cam coupon geometry."""
+    """Axial face-detent coupon geometry."""
 
     cam_r: float = 25.0
     cam_track_r: float = 18.0
-    cam_pad_tangent: float = 15.0
-    cam_pad_radial: float = 8.0
+    follower_angles: tuple[float, float] = (90.0, 270.0)
+    dimple_extra_r: float = 1.2
     low_rise: float = 0.7
     high_rise: float = 1.2
     follower_d: float = 5.0

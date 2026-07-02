@@ -16,9 +16,9 @@ easy to inspect.
 from __future__ import annotations
 
 from collections.abc import Callable
-from math import cos, radians, sin
+from math import asin, cos, degrees, radians, sin
 
-from build123d import Align, Box, Cylinder, Part, Pos, Rot, Wedge
+from build123d import Box, Cone, Cylinder, Part, Pos, Rot
 
 from .params import BALL_DETENT, COUPON, FACE_CAM, HARDWARE, PAWL
 
@@ -34,6 +34,34 @@ def _cyl_x(radius: float, length: float, center: tuple[float, float, float]) -> 
     """Cylinder with its axis along X."""
 
     return Pos(*center) * Rot(0, 90, 0) * Cylinder(radius, length)
+
+
+def _cyl_radial(radius: float, length: float, center_r: float, angle_deg: float, z: float) -> Part:
+    """Cylinder with its axis radial in XY at ``angle_deg``."""
+
+    return (
+        Pos(*_polar(center_r, angle_deg), z)
+        * Rot(0, 0, angle_deg)
+        * Rot(0, 90, 0)
+        * Cylinder(radius, length)
+    )
+
+
+def _radial_box(
+    radial_len: float,
+    tangent_width: float,
+    height: float,
+    center_r: float,
+    angle_deg: float,
+    z_center: float,
+) -> Part:
+    """Box whose local X axis is radial and local Y axis is tangential."""
+
+    return (
+        Pos(*_polar(center_r, angle_deg), z_center)
+        * Rot(0, 0, angle_deg)
+        * Box(radial_len, tangent_width, height)
+    )
 
 
 def _hole_z(diameter: float, height: float, xy: tuple[float, float] = (0.0, 0.0)) -> Part:
@@ -70,7 +98,14 @@ def _fixed_base(include_stop_posts: bool = True) -> Part:
     part = base + boss
 
     if include_stop_posts:
-        for angle in (-14.0, c.stop_angle + 14.0):
+        # The lever stop lug is a rectangular tab centred on +X. Place the round
+        # stop posts just beyond its tangential face, with a small clearance so
+        # the preview/assembly starts free instead of with overlapping solids.
+        stop_tab_tangent_half = 9.0
+        stop_offset = degrees(
+            asin((stop_tab_tangent_half + c.stop_post_d / 2 + c.stop_clearance) / c.stop_r)
+        )
+        for angle in (-stop_offset, c.stop_angle + stop_offset):
             x, y = _polar(c.stop_r, angle)
             post = Pos(x, y, c.stop_post_h / 2) * Cylinder(c.stop_post_d / 2, c.stop_post_h)
             post -= Pos(x, y, c.stop_post_h / 2) * Cylinder(
@@ -130,43 +165,65 @@ def _ball_tower() -> Part:
     c = COUPON
     b = BALL_DETENT
     h = HARDWARE
-    zc = c.base_thickness + c.moving_thickness / 2
+    angle = b.follower_angle
+    zc = c.stop_post_h / 2
+    bore_z = c.base_thickness + c.moving_thickness / 2
     x_inner = c.detent_r + h.ball_d / 2 - 0.4
     center_x = x_inner + b.tower_len / 2
-    tower = Pos(center_x, 0, zc) * Box(b.tower_len, b.tower_width, c.moving_thickness + 2)
+    tower = _radial_box(b.tower_len, b.tower_width, c.stop_post_h, center_x, angle, zc)
 
     spring_center_x = center_x + b.spring_bore_extra / 2
     spring_len = b.tower_len + b.spring_bore_extra + 1.0
-    spring = _cyl_x(h.spring_bore_d / 2, spring_len, (spring_center_x, 0, zc))
+    spring = _cyl_radial(h.spring_bore_d / 2, spring_len, spring_center_x, angle, bore_z)
     mouth_center_x = x_inner + b.ball_mouth_depth / 2
-    mouth = _cyl_x(h.ball_bore_d / 2, b.ball_mouth_depth + 0.2, (mouth_center_x, 0, zc))
+    mouth = _cyl_radial(h.ball_bore_d / 2, b.ball_mouth_depth + 0.2, mouth_center_x, angle, bore_z)
     outer_x = center_x + b.tower_len / 2
     insert_len = h.m3_insert_len + 0.2
-    insert = _cyl_x(h.m3_insert_d / 2, insert_len, (outer_x - insert_len / 2 + 0.05, 0, zc))
+    insert = _cyl_radial(
+        h.m3_insert_d / 2, insert_len, outer_x - insert_len / 2 + 0.05, angle, bore_z
+    )
     tower -= spring + mouth + insert
     return tower
 
 
 def _pawl_tower() -> Part:
-    """Fixed guide for a printed sliding pawl."""
+    """Fixed open-top guide for a printed sliding pawl.
+
+    The original enclosed guide created a support-needing roof. This is a U-channel:
+    the side walls print from the bed and the pawl drops in from above.
+    """
 
     c = COUPON
     p = PAWL
-    zc = c.base_thickness + c.moving_thickness / 2
-    x_inner = c.disk_r - 0.5
+    angle = p.follower_angle
+    zc = c.stop_post_h / 2
+    x_inner = c.disk_r + 1.0
     center_x = x_inner + p.tower_len / 2
-    tower = Pos(center_x, 0, zc) * Box(p.tower_len, p.tower_width, c.moving_thickness + 3)
+    tower = _radial_box(p.tower_len, p.tower_width, c.stop_post_h, center_x, angle, zc)
 
-    slot = Pos(center_x, 0, zc) * Box(
-        p.tower_len + 2,
+    # Cut an open-top channel down to the moving part plane; no bridge/roof.
+    # The channel is closed at the outer end so the pawl spring has something to
+    # push against instead of exiting the guide.
+    channel_floor = c.base_thickness + 0.25
+    channel_h = c.stop_post_h - channel_floor + 2.0
+    channel_len = p.tower_len - p.spring_wall
+    channel_center = x_inner + channel_len / 2 - 0.25
+    slot = _radial_box(
+        channel_len + 0.5,
         p.slot_w + p.slot_clearance,
-        p.slot_h + p.slot_clearance,
+        channel_h,
+        channel_center,
+        angle,
+        channel_floor + channel_h / 2,
     )
-    spring_bore = _cyl_x(HARDWARE.m3_clearance_d / 2, p.tower_len + 4, (center_x, 0, zc))
-    release_window = Pos(center_x + 3.0, 0, zc + p.release_tab_h / 2) * Box(
-        10.0, p.tower_width + 2, p.release_tab_h
+    spring_bore = _cyl_radial(
+        HARDWARE.m3_clearance_d / 2,
+        channel_len + 0.5,
+        channel_center,
+        angle,
+        channel_floor + p.pawl_h / 2,
     )
-    tower -= slot + spring_bore + release_window
+    tower -= slot + spring_bore
     return tower
 
 
@@ -192,8 +249,10 @@ def ball_detent_lever_soft() -> Part:
     """Moving lever with two shallow force-to-overcome pockets."""
 
     part = _lever_blank()
-    part -= _edge_round_pocket(0.0, BALL_DETENT.soft_depth)
-    part -= _edge_round_pocket(-COUPON.stop_angle, BALL_DETENT.soft_depth)
+    part -= _edge_round_pocket(BALL_DETENT.follower_angle, BALL_DETENT.soft_depth)
+    part -= _edge_round_pocket(
+        BALL_DETENT.follower_angle - COUPON.stop_angle, BALL_DETENT.soft_depth
+    )
     return part
 
 
@@ -201,8 +260,10 @@ def ball_detent_lever_firm() -> Part:
     """Moving lever with two deeper force-to-overcome pockets."""
 
     part = _lever_blank()
-    part -= _edge_round_pocket(0.0, BALL_DETENT.firm_depth)
-    part -= _edge_round_pocket(-COUPON.stop_angle, BALL_DETENT.firm_depth)
+    part -= _edge_round_pocket(BALL_DETENT.follower_angle, BALL_DETENT.firm_depth)
+    part -= _edge_round_pocket(
+        BALL_DETENT.follower_angle - COUPON.stop_angle, BALL_DETENT.firm_depth
+    )
     return part
 
 
@@ -216,17 +277,19 @@ def locking_pawl_lever() -> Part:
     """Moving lever with two rectangular lock pockets for a positive pawl."""
 
     part = _lever_blank()
-    part -= _rect_lock_pocket(0.0)
-    part -= _rect_lock_pocket(-COUPON.stop_angle)
+    part -= _rect_lock_pocket(PAWL.follower_angle)
+    part -= _rect_lock_pocket(PAWL.follower_angle - COUPON.stop_angle)
     return part
 
 
 def locking_pawl_slider() -> Part:
-    """Printed sliding pawl with rounded nose and thumb tab."""
+    """Printed sliding pawl with a rectangular locking tongue and thumb tab."""
 
     p = PAWL
     body = Pos(p.pawl_len / 2, 0, p.pawl_h / 2) * Box(p.pawl_len, p.pawl_w, p.pawl_h)
-    nose = Pos(-0.3, 0, p.pawl_h / 2) * Rot(0, 90, 0) * Cylinder(p.pawl_w / 2, 1.8)
+    nose = Pos(0.5 - p.nose_depth / 2, 0, p.pawl_h / 2) * Box(
+        p.nose_depth, min(p.pocket_width - 0.8, p.slot_w - 0.4), p.pawl_h
+    )
     tab = Pos(p.pawl_len * 0.62, 0, p.pawl_h + p.release_tab_h / 2) * Box(
         p.release_tab_w, p.pawl_w, p.release_tab_h
     )
@@ -234,23 +297,15 @@ def locking_pawl_slider() -> Part:
     return (body + nose + tab) - spring_pocket
 
 
-def _cam_pad(angle_deg: float, rise: float) -> Part:
-    """One printable wedge ramp on the fixed face-cam disk."""
+def _face_dimple(angle_deg: float, depth: float) -> Part:
+    """One broad conical face-detent pocket on the fixed disk."""
 
     fc = FACE_CAM
     x, y = _polar(fc.cam_track_r, angle_deg)
-    # Local X is tangential, local Y is radial. The wedge rises across tangent.
-    pad = Wedge(
-        fc.cam_pad_tangent,
-        fc.cam_pad_radial,
-        rise,
-        -fc.cam_pad_tangent / 2,
-        0.0,
-        fc.cam_pad_tangent / 2,
-        rise,
-        align=(Align.CENTER, Align.CENTER, Align.MIN),
-    )
-    return Pos(x, y, COUPON.base_thickness) * Rot(0, 0, angle_deg + 90.0) * pad
+    height = depth + 0.2
+    top_r = fc.follower_d / 2 + fc.dimple_extra_r
+    bottom_r = fc.follower_d / 2 + 0.25
+    return Pos(x, y, COUPON.base_thickness - depth / 2 + 0.1) * Cone(bottom_r, top_r, height)
 
 
 def face_cam_fixed_low() -> Part:
@@ -266,19 +321,20 @@ def face_cam_fixed_high() -> Part:
 
 
 def _face_cam_fixed(rise: float) -> Part:
-    base = _fixed_base(include_stop_posts=False)
-    for angle in (0.0, 180.0):
-        base += _cam_pad(angle, rise)
+    base = _fixed_base(include_stop_posts=True)
+    for follower_angle in FACE_CAM.follower_angles:
+        base -= _face_dimple(follower_angle, rise)
+        base -= _face_dimple(follower_angle + COUPON.stop_angle, rise)
     return base
 
 
 def face_cam_lever() -> Part:
-    """Moving lever with two axial follower nubs for the face-cam coupons."""
+    """Moving lever with two axial follower nubs for the face-detent coupons."""
 
     t = COUPON.moving_thickness
     part = _lever_blank()
-    # Small protruding nubs on the underside ride over the fixed ramps.
-    for angle in (0.0, 180.0):
+    # Small protruding nubs on the underside drop into the fixed dimples.
+    for angle in FACE_CAM.follower_angles:
         x, y = _polar(FACE_CAM.cam_track_r, angle)
         part += Pos(x, y, -FACE_CAM.low_rise / 2) * Cylinder(
             FACE_CAM.follower_d / 2, FACE_CAM.low_rise
